@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030a14">
+<title>JARVIS</title>
+<style>
+:root{--c:#27e0ff;--bg:#030a14;--text:#d9f7ff;--dim:#7fa6b8;--panel:rgba(14,40,62,.55);--line:rgba(39,224,255,.25)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,Roboto,"Noto Sans Telugu",sans-serif;color:var(--text);min-height:100vh;
+ background:radial-gradient(circle at 50% 25%,#0b2c47 0%,var(--bg) 60%) fixed,var(--bg);padding:16px 16px 40px}
+main{max-width:480px;margin:auto}
+header{text-align:center}
+h1{font-size:2rem;letter-spacing:.5em;padding-left:.5em;color:var(--c);text-shadow:0 0 18px var(--c)}
+#time{font-size:2.4rem;font-weight:200;margin-top:6px;font-variant-numeric:tabular-nums}
+#date,.hint{color:var(--dim);font-size:.9rem}
+.lang{display:flex;justify-content:center;gap:8px;margin-top:14px}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 18px;cursor:pointer}
+button:active{transform:scale(.96)}
+.lang button[aria-pressed="true"]{background:var(--c);color:#022;font-weight:700}
+.core{position:relative;width:230px;height:230px;margin:18px auto 8px;display:grid;place-items:center}
+.ring{position:absolute;border-radius:50%;border:2px solid transparent;animation:spin 9s linear infinite}
+.r1{inset:0;border-top-color:var(--c);border-bottom-color:var(--c);opacity:.7}
+.r2{inset:16px;border:2px dashed var(--line);animation-duration:16s;animation-direction:reverse}
+.r3{inset:32px;border-left-color:var(--c);border-right-color:var(--c);animation-duration:4s}
+#mic{width:140px;height:140px;padding:0;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;z-index:1;
+ background:radial-gradient(circle,#12607f,#06192b 70%);box-shadow:0 0 30px rgba(39,224,255,.55),inset 0 0 25px rgba(39,224,255,.35);animation:breathe 3s ease-in-out infinite}
+#mic svg{width:56px;height:56px;fill:var(--text)}
+body.listening{--c:#4dffb0}
+body.speaking{--c:#ffc14d}
+body.listening #mic{animation:breathe .8s ease-in-out infinite}
+body.listening .ring,body.speaking .ring{animation-duration:2s}
+body.listening .core::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;border:2px solid var(--c);animation:ripple 1.4s ease-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes breathe{50%{transform:scale(1.07)}}
+@keyframes ripple{to{transform:scale(1.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+#status{text-align:center;color:var(--c);min-height:1.5em;letter-spacing:.05em}
+#stop{display:block;margin:12px auto;border-color:#ff5d73;color:#ff9aa9}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;overflow-wrap:anywhere}
+h2{font-size:.85rem;color:var(--c);margin-bottom:6px;font-weight:600}
+#heard,#reply{font-size:1.1rem;line-height:1.5}
+#link{display:none;margin-top:10px;background:var(--c);color:#022;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:700}
+form{display:flex;gap:8px;margin-top:12px}
+input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font-size:.85rem;padding:8px 12px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.row button{font-size:.8rem;padding:5px 12px}
+ul{list-style:none;max-height:300px;overflow:auto}
+li{padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+li small{display:block;color:var(--dim);line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>JARVIS</h1>
+    <div id="time">--:--:--</div>
+    <div id="date"></div>
+    <div class="lang" role="group" aria-label="Listening language">
+      <button id="en" aria-pressed="true">English</button>
+      <button id="te" aria-pressed="false">తెలుగు</button>
+    </div>
+  </header>
+
+  <div class="core">
+    <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+    <button id="mic" aria-label="Start or stop listening">
+      <svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4h-2a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+    </button>
+  </div>
+  <div id="status" aria-live="polite">Tap the mic and speak</div>
+  <button id="stop">■ Stop speaking</button>
+
+  <section class="card"><h2>You said</h2><div id="heard">…</div></section>
+  <section class="card"><h2>JARVIS</h2><div id="reply" aria-live="polite">Hello! I am ready.</div>
+    <a id="link" target="_blank" rel="noopener"></a></section>
+
+  <form id="form"><input id="text" placeholder="Or type a command" autocomplete="off"><button>Send</button></form>
+
+  <section class="card"><h2>Try these</h2><div class="chips" id="chips"></div></section>
+
+  <section class="card">
+    <div class="row"><h2>Command history</h2><button id="clear">Clear</button></div>
+    <ul id="history"></ul>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const synth = window.speechSynthesis;
+let lang = "en-IN", rec = null, listening = false, voices = [], timers = [], history = [];
+
+/* ---------- storage ---------- */
+function load(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback }catch(e){ return fallback } }
+function save(key, value){ try{ localStorage.setItem(key, JSON.stringify(value)) }catch(e){} }
+
+/* ---------- clock ---------- */
+function tick(){
+  const n = new Date(), loc = lang === "te-IN" ? "te-IN" : "en-IN";
+  $("time").textContent = n.toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  $("date").textContent = n.toLocaleDateString(loc, {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+}
+
+/* ---------- speaking ---------- */
+function loadVoices(){ if(synth) voices = synth.getVoices(); }
+function speak(text, l){
+  if(!synth){ setStatus("Speech output is not supported in this browser"); return; }
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = l;
+  const norm = v => v.lang.replace("_","-").toLowerCase();
+  const voice = voices.find(v => norm(v) === l.toLowerCase()) || voices.find(v => norm(v).startsWith(l.slice(0,2)));
+  if(voice) u.voice = voice;
+  else if(l === "te-IN" && voices.length) setStatus("No Telugu voice found. Install Telugu in your phone's text-to-speech settings.");
+  u.onstart = () => { document.body.classList.add("speaking"); };
+  u.onend = () => { document.body.classList.remove("speaking"); };
+  u.onerror = u.onend;
+  synth.speak(u);
+}
+function stopSpeaking(){ if(synth) synth.cancel(); document.body.classList.remove("speaking"); }
+function setStatus(t){ $("status").textContent = t; }
+
+/* ---------- calculator (no eval) ---------- */
+const NUMBER_WORDS = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,
+"సున్నా":0,"ఒకటి":1,"రెండు":2,"మూడు":3,"నాలుగు":4,"ఐదు":5,"అయిదు":5,"ఆరు":6,"ఏడు":7,"ఎనిమిది":8,"తొమ్మిది":9,"పది":10,"ఇరవై":20,"ముప్పై":30,"నలభై":40,"యాభై":50,"అరవై":60,"డెబ్బై":70,"ఎనభై":80,"తొంభై":90,"వంద":100};
+
+function wordsToDigits(s){
+  s = s.replace(/[౦-౯]/g, d => d.charCodeAt(0) - 0x0C66);
+  const out = []; let pending = null;
+  for(const w of s.split(/\s+/)){
+    if(Object.prototype.hasOwnProperty.call(NUMBER_WORDS, w)){
+      const v = NUMBER_WORDS[w];
+      if(pending !== null && pending >= 20 && pending % 10 === 0 && v > 0 && v < 10) pending += v;
+      else { if(pending !== null) out.push(pending); pending = v; }
+    } else if(w === "hundred" && pending !== null){ out.push(pending * 100); pending = null; }
+    else { if(pending !== null){ out.push(pending); pending = null; } out.push(w); }
+  }
+  if(pending !== null) out.push(pending);
+  return out.join(" ");
+}
+
+function toExpression(text){
+  let s = wordsToDigits(text.toLowerCase()).replace(/(\d),(?=\d)/g, "$1");
+  const N = "(\\d+(?:\\.\\d+)?)";
+  const phrase = (re, to) => { s = s.replace(new RegExp(re, "g"), to); };
+  // sentence-style phrases
+  phrase("add " + N + " (?:and|to) " + N, "$1+$2");
+  phrase("subtract " + N + " from " + N, "$2-$1");
+  phrase("multiply " + N + " (?:and|by|with) " + N, "$1*$2");
+  phrase("divide " + N + " by " + N, "$1/$2");
+  phrase(N + "\\s*(?:కి|కు)\\s*" + N + "\\s*(?:కలిపితే|కలుపు|కూడితే)", "$1+$2");
+  phrase(N + "\\s*(?:లో నుండి|లో నుంచి|నుండి|నుంచి|లో)\\s*" + N + "\\s*(?:తీసేస్తే|తీసివేస్తే|తీసేయ్|తీసేయి)", "$1-$2");
+  phrase(N + "\\s*(?:ని|ను)\\s*" + N + "\\s*తో\\s*(?:గుణిస్తే|గుణించు|హెచ్చవేస్తే)", "$1*$2");
+  phrase(N + "\\s*(?:ని|ను)\\s*" + N + "\\s*తో\\s*(?:భాగిస్తే|భాగించు)", "$1/$2");
+  // percentages and roots
+  phrase(N + "\\s*(?:%|percent|per cent)\\s*of\\s*" + N, "($1/100*$2)");
+  phrase(N + "\\s*లో\\s*" + N + "\\s*(?:%|శాతం|పర్సెంట్)", "($2/100*$1)");
+  phrase("(?:square root of|root of)\\s*" + N, "sqrt($1)");
+  phrase(N + "\\s*(?:squared|square)", "($1^2)");
+  // operator words
+  phrase("multiplied by|\\btimes\\b|\\binto\\b|ఇంటూ|ఇంటు|గుణించు|×|(\\d)\\s*x\\s*(?=\\d)", "$1*");
+  phrase("divided by|\\bdivide\\b|\\bby\\b|భాగించు|డివైడెడ్ బై|బై|÷", "/");
+  phrase("\\bplus\\b|ప్లస్|కూడిక", "+");
+  phrase("\\bminus\\b|మైనస్|తీసివేత", "-");
+  phrase("to the power of|\\bpower\\b", "^");
+  // keep only the maths part
+  const parts = s.match(/(?:sqrt|\d|\.\d|[+\-*\/^()]|\s)+/g) || [];
+  return parts.map(p => p.trim())
+    .filter(p => /\d/.test(p) && (/\d\s*\)?\s*[+\-*\/^]\s*(?:sqrt)?\s*\(?\s*-?\d/.test(p) || /sqrt|\(/.test(p)))
+    .sort((a,b) => b.length - a.length)[0] || null;
+}
+
+function evaluate(expr){
+  const t = expr.match(/sqrt|\d+(?:\.\d+)?|\.\d+|[+\-*\/^()]/g); let i = 0;
+  const peek = () => t[i], next = () => t[i++];
+  function sum(){ let v = product(); while(peek()==="+"||peek()==="-") v = next()==="+" ? v+product() : v-product(); return v; }
+  function product(){ let v = unary(); while(peek()==="*"||peek()==="/") v = next()==="*" ? v*unary() : v/unary(); return v; }
+  function unary(){ if(peek()==="-"){ next(); return -unary(); } if(peek()==="+"){ next(); return unary(); } return power(); }
+  function power(){ const v = atom(); if(peek()==="^"){ next(); return Math.pow(v, unary()); } return v; }
+  function atom(){
+    const k = next();
+    if(k === "sqrt") return Math.sqrt(atom());
+    if(k === "("){ const v = sum(); if(next() !== ")") throw new Error("bracket"); return v; }
+    const v = Number(k); if(k === undefined || Number.isNaN(v)) throw new Error("number"); return v;
+  }
+  const v = sum(); if(i !== t.length) throw new Error("extra"); return v;
+}
+
+/* ---------- commands ---------- */
+const SITES = [
+  {name:"YouTube", url:"https://www.youtube.com", re:/youtube|యూట్యూబ్/},
+  {name:"WhatsApp", url:"https://wa.me/", re:/whats ?app|వాట్సాప్|వాట్సప్/},
+  {name:"Google Maps", url:"https://maps.google.com", re:/\bmaps?\b|మ్యాప్/},
+  {name:"Gmail", url:"https://mail.google.com", re:/gmail|జీమెయిల్|జిమెయిల్/},
+  {name:"Google", url:"https://www.google.com", re:/google|గూగుల్/}
+];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+async function respond(raw){
+  const s = raw.toLowerCase().replace(/[?!,]+(?!\d)/g, " ").replace(/\.$/, "").replace(/\bjarvis\b|జార్విస్/g, "").replace(/\s+/g, " ").trim();
+  const te = /[\u0C00-\u0C7F]/.test(raw) || lang === "te-IN";
+  const say = (en, tel, extra) => Object.assign({text: te ? tel : en, lang: te ? "te-IN" : "en-IN"}, extra);
+  const has = re => re.test(s);
+
+  if(!s) return say("Yes, I am listening.", "చెప్పండి, వింటున్నాను.");
+  if(has(/^(stop|quiet|be quiet|shut up)( speaking| talking)?$|^(ఆపు|ఆపండి|స్టాప్|చాలు)$/)) return say("Stopped.", "ఆపేశాను.", {silent:true});
+  if(has(/clear (the )?history|హిస్టరీ.*(క్లియర్|తొలగించు)|చరిత్ర.*తొలగించు/)){
+    history = []; save("jarvis-history", history);
+    return say("History cleared.", "హిస్టరీ తొలగించాను.", {noLog:true});
+  }
+
+  // timer
+  if(has(/timer|టైమర్/)){
+    if(has(/cancel|stop|ఆపు|రద్దు/)){ timers.forEach(clearTimeout); timers = []; return say("All timers cancelled.", "టైమర్లు రద్దు చేశాను."); }
+    const m = wordsToDigits(s).match(/(\d+)\s*(second|sec|సెకన్|సెకండ్|minute|min|నిమిష|మినిట్|hour|గంట)/);
+    if(!m) return say("Say, for example, set a timer for 10 seconds.", "ఉదాహరణకు, 10 సెకన్ల టైమర్ పెట్టు అని చెప్పండి.");
+    const n = Number(m[1]), unit = /^(sec|సెక)/.test(m[2]) ? 0 : /^(min|నిమి|మిని)/.test(m[2]) ? 1 : 2;
+    const ms = n * [1000, 60000, 3600000][unit];
+    if(ms <= 0 || ms > 86400000) return say("Choose a time up to 24 hours.", "24 గంటల లోపు సమయం చెప్పండి.");
+    timers.push(setTimeout(() => {
+      const msg = te ? "టైమర్ పూర్తయింది!" : "Your timer is finished!";
+      $("reply").textContent = msg; speak(msg, te ? "te-IN" : "en-IN");
+      if(navigator.vibrate) navigator.vibrate([400,200,400]);
+    }, ms));
+    const en = ["second","minute","hour"][unit] + (n === 1 ? "" : "s");
+    const tu = ["సెకన్లు","నిమిషాలు","గంటలు"][unit];
+    return say(`Timer set for ${n} ${en}. Keep this page open.`, `${n} ${tu} టైమర్ పెట్టాను. ఈ పేజీ తెరిచి ఉంచండి.`);
+  }
+
+  // web search
+  let q = s.match(/^(?:please )?(?:search(?: google| youtube)?(?: for)?|google) (.+)$/) || s.match(/^(.+?)\s*(?:గురించి )?(?:వెతుకు|వెతకండి|వెతకు|సెర్చ్ చేయి|సెర్చ్ చేయండి|సెర్చ్ చెయ్యి)$/);
+  if(q){
+    const yt = has(/youtube|యూట్యూబ్/);
+    const term = q[1].replace(/\s*(on|in) youtube$|యూట్యూబ్ ?లో\s*|గూగుల్ ?లో\s*| గురించి$/g, "").trim();
+    const url = (yt ? "https://www.youtube.com/results?search_query=" : "https://www.google.com/search?q=") + encodeURIComponent(term);
+    return say(`Tap the button to see results for ${term}.`, `${term} ఫలితాల కోసం బటన్ నొక్కండి.`, {url, label:"Show results"});
+  }
+
+  // open a site
+  if(has(/\bopen\b|ఓపెన్|తెరువు|తెరవండి|తెరువుము/)){
+    const site = SITES.find(x => x.re.test(s));
+    if(site) return say(`Tap the button to open ${site.name}.`, `${site.name} తెరవడానికి బటన్ నొక్కండి.`, {url:site.url, label:"Open " + site.name});
+    return say("I can open YouTube, Google, WhatsApp, Maps or Gmail.", "నేను యూట్యూబ్, గూగుల్, వాట్సాప్, మ్యాప్స్, జీమెయిల్ తెరవగలను.");
+  }
+
+  // maths
+  const expr = toExpression(s);
+  if(expr){
+    try{
+      const v = evaluate(expr);
+      if(!Number.isFinite(v)) return say("I cannot calculate that. Check for division by zero or a negative root.", "ఇది లెక్కించలేను. సున్నాతో భాగహారం ఉందేమో చూడండి.");
+      const r = Number(v.toPrecision(12));
+      return say(`The answer is ${r}.`, `సమాధానం ${r}.`);
+    }catch(e){ return say("I could not understand that calculation.", "ఆ లెక్క నాకు అర్థం కాలేదు."); }
+  }
+
+  const now = new Date();
+  if(has(/\btime\b|టైమ్|టైం|సమయం/)){
+    const t = now.toLocaleTimeString("en-IN", {hour:"numeric", minute:"2-digit", hour12:true});
+    return say(`The time is ${t}.`, `ఇప్పుడు సమయం ${now.getHours()%12 || 12} గంటల ${now.getMinutes()} నిమిషాలు.`);
+  }
+  if(has(/\bdate\b|\bday\b(?!.*good)|తేదీ|తేది|డేట్|ఏ రోజు|ఏం రోజు|ఏ వారం|ఏం వారం/) && !has(/good day|how.*your day/)){
+    const offset = has(/tomorrow|రేపు/) ? 1 : has(/yesterday|నిన్న/) ? -1 : 0;
+    const d = new Date(); d.setDate(d.getDate() + offset);
+    const f = l => d.toLocaleDateString(l, {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+    return say(`${["Yesterday was","Today is","Tomorrow is"][offset+1]} ${f("en-IN")}.`, `${["నిన్న","ఈరోజు","రేపు"][offset+1]} ${f("te-IN")}.`);
+  }
+  if(has(/battery|బ్యాటరీ/)){
+    if(!navigator.getBattery) return say("This browser does not share battery information.", "ఈ బ్రౌజర్ బ్యాటరీ సమాచారం ఇవ్వదు.");
+    try{
+      const b = await navigator.getBattery(), p = Math.round(b.level * 100);
+      return say(`Battery is at ${p} percent${b.charging ? " and charging" : ""}.`, `బ్యాటరీ ${p} శాతం ఉంది${b.charging ? ", ఛార్జ్ అవుతోంది" : ""}.`);
+    }catch(e){ return say("I could not read the battery.", "బ్యాటరీ వివరాలు చదవలేకపోయాను."); }
+  }
+  if(has(/joke|జోక్/)) return say(
+    pick(["Why do programmers prefer dark mode? Because light attracts bugs.","Why did the phone wear glasses? It lost its contacts.","I told my computer I needed a break, and it showed me a KitKat advertisement."]),
+    pick(["టీచర్: హోంవర్క్ ఎందుకు చేయలేదు? విద్యార్థి: నేను హాస్టల్‌లో ఉంటాను సార్, హోమ్‌లో కాదు!","టీచర్: నీటిలో ఉండే ఐదు జీవుల పేర్లు చెప్పు. విద్యార్థి: చేప, చేప అమ్మ, చేప నాన్న, చేప అక్క, చేప తమ్ముడు!"]));
+  if(has(/\bcoin\b|\btoss\b|టాస్|నాణెం/)){ const h = Math.random() < .5; return say(h ? "Heads." : "Tails.", h ? "బొమ్మ." : "బొరుసు."); }
+  if(has(/\bdice\b|\bdie\b|పాచిక|డైస్/)){ const n = 1 + Math.floor(Math.random()*6); return say(`You rolled ${n}.`, `పాచికలో ${n} వచ్చింది.`); }
+  if(has(/your name|who are you|నీ పేరు|మీ పేరు|నువ్వు ఎవరు|మీరు ఎవరు/)) return say("I am JARVIS, your personal assistant.", "నేను జార్విస్, మీ వ్యక్తిగత సహాయకుడిని.");
+  if(has(/how are you|ఎలా ఉన్నా|ఎలా ఉన్నారు|బాగున్నావా|బాగున్నారా/)) return say("All systems are working well. How can I help?", "నేను బాగున్నాను. మీకు ఎలా సహాయం చేయగలను?");
+  if(has(/good morning|శుభోదయం|గుడ్ మార్నింగ్/)) return say("Good morning! Have a great day.", "శుభోదయం! మీ రోజు బాగుండాలి.");
+  if(has(/good night|శుభ రాత్రి|శుభరాత్రి|గుడ్ నైట్/)) return say("Good night. Sleep well.", "శుభ రాత్రి. హాయిగా నిద్రపోండి.");
+  if(has(/thank|ధన్యవాద|థాంక్/)) return say("You are welcome.", "పర్వాలేదు, సంతోషం.");
+  if(has(/\b(hello|hi|hey)\b|హలో|హాయ్|నమస్తే|నమస్కారం/)) return say("Hello! How can I help you?", "నమస్కారం! మీకు ఎలా సహాయం చేయగలను?");
+  if(has(/help|what can you do|సహాయం|ఏం చేయగల|ఏమి చేయగల/)) return say(
+    "I can tell the time and date, calculate, set timers, open apps' websites, search the web, check battery, tell jokes, toss a coin and roll dice.",
+    "నేను సమయం, తేదీ చెప్పగలను, లెక్కలు చేయగలను, టైమర్ పెట్టగలను, వెబ్‌సైట్లు తెరవగలను, వెతకగలను, జోకులు చెప్పగలను.");
+
+  return say("I do not know that command yet. You can search for it on Google.", "ఆ కమాండ్ నాకు ఇంకా తెలియదు. గూగుల్‌లో వెతకవచ్చు.",
+    {url:"https://www.google.com/search?q=" + encodeURIComponent(raw), label:"Search Google"});
+}
+
+async function handle(raw){
+  raw = raw.trim(); if(!raw) return;
+  stopSpeaking();
+  $("heard").textContent = raw;
+  const r = await respond(raw);
+  $("reply").textContent = r.text;
+  const link = $("link");
+  if(r.url){ link.href = r.url; link.textContent = r.label; link.style.display = "inline-block"; }
+  else link.style.display = "none";
+  if(!r.noLog){
+    history.unshift({q:raw, a:r.text, t:Date.now()});
+    history = history.slice(0, 50); save("jarvis-history", history);
+  }
+  renderHistory();
+  setStatus("Tap the mic and speak");
+  if(!r.silent) speak(r.text, r.lang);
+}
+
+function renderHistory(){
+  const ul = $("history"); ul.textContent = "";
+  if(!history.length){ const li = document.createElement("li"); li.textContent = "No commands yet."; ul.append(li); return; }
+  for(const h of history){
+    const li = document.createElement("li"), a = document.createElement("small"), t = document.createElement("small");
+    li.textContent = h.q; a.textContent = "→ " + h.a;
+    t.textContent = new Date(h.t).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
+    li.append(a, t); li.onclick = () => handle(h.q); ul.append(li);
+  }
+}
+
+/* ---------- listening ---------- */
+const ERRORS = {
+  "not-allowed":"Microphone blocked. Tap the icon left of the address bar and allow Microphone.",
+  "service-not-allowed":"Speech service blocked. Open this page in Google Chrome over https.",
+  "no-speech":"I heard nothing. Tap the mic and try again.",
+  "audio-capture":"No microphone available. Close other apps using the mic.",
+  "network":"Voice recognition needs an internet connection.",
+  "language-not-supported":"This language is not supported on your browser."
+};
+function listen(){
+  if(listening){ rec.stop(); return; }
+  if(!SR){ setStatus("Voice input is not supported here. Use Google Chrome, or type below."); return; }
+  stopSpeaking();
+  let finalText = "", failed = false;
+  rec = new SR();
+  rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    const results = Array.from(e.results);
+    const shown = results.map(r => r[0].transcript).join(" ");
+    $("heard").textContent = shown;
+    if(results[results.length-1].isFinal) finalText = shown;
+  };
+  rec.onerror = e => { failed = true; if(e.error !== "aborted") setStatus(ERRORS[e.error] || "Voice error: " + e.error); };
+  rec.onend = () => {
+    listening = false; document.body.classList.remove("listening");
+    if(finalText) handle(finalText);
+    else if(!failed) setStatus("Tap the mic and speak");
+  };
+  try{
+    rec.start(); listening = true; document.body.classList.add("listening");
+    setStatus(lang === "te-IN" ? "వింటున్నాను…" : "Listening…");
+  }catch(e){ setStatus("Could not start the mic. Please try again."); }
+}
+
+/* ---------- setup ---------- */
+const EXAMPLES = {
+  "en-IN":["What is the time","Today's date","25 times 4","20 percent of 500","Set a timer for 10 seconds","Open YouTube","Tell me a joke","Help"],
+  "te-IN":["టైమ్ ఎంత","ఈరోజు తేదీ","25 ఇంటూ 4","100 లో 30 తీసేస్తే","10 సెకన్ల టైమర్","యూట్యూబ్ ఓపెన్ చేయి","ఒక జోక్ చెప్పు","సహాయం"]
+};
+function setLang(l){
+  lang = l; save("jarvis-lang", l);
+  if(listening) rec.abort();
+  $("en").setAttribute("aria-pressed", l === "en-IN");
+  $("te").setAttribute("aria-pressed", l === "te-IN");
+  $("chips").textContent = "";
+  for(const x of EXAMPLES[l]){
+    const b = document.createElement("button"); b.textContent = x; b.onclick = () => handle(x); $("chips").append(b);
+  }
+  tick();
+}
+$("mic").onclick = listen;
+$("stop").onclick = () => { stopSpeaking(); if(listening) rec.abort(); setStatus("Stopped"); };
+$("en").onclick = () => setLang("en-IN");
+$("te").onclick = () => setLang("te-IN");
+$("clear").onclick = () => { history = []; save("jarvis-history", history); renderHistory(); };
+$("form").onsubmit = e => { e.preventDefault(); handle($("text").value); $("text").value = ""; };
+
+history = load("jarvis-history", []); if(!Array.isArray(history)) history = [];
+loadVoices(); if(synth) synth.onvoiceschanged = loadVoices;
+setLang(load("jarvis-lang", "en-IN") === "te-IN" ? "te-IN" : "en-IN");
+renderHistory(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
